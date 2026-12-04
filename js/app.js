@@ -3,6 +3,8 @@ import { CONFIG } from './config.js';
 import { APP_VERSION } from './version.js';
 import { I18N, LANGS, LANG_NAMES, LANG_SHORT, LOCALES } from './i18n.js';
 import { CITIES } from './cities.js';
+import { mountPetSearch, mountCityMap } from './izdeu.js';
+import { getJanDosAccount, mountJanDosAccount } from './jandos-account.js';
 
 const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
@@ -23,7 +25,9 @@ function detectLang() {
 }
 
 const $app = document.getElementById('app');
-const state = { user: null, profile: null, priv: null, lang: detectLang(), channel: null, ai: { pet: null, msgs: [] } };
+const state = { user: null, profile: null, priv: null, localAccount: null, canSignInLocally: false, googleClientId: null,
+  lang: detectLang(), channel: null, ai: { pet: null, msgs: [] } };
+let cleanPetView;
 
 /* ---------- icons (inline SVG, stroke) ---------- */
 const PAW = '<g fill="currentColor" stroke="none"><ellipse cx="14" cy="20" rx="3.6" ry="4.6"/><ellipse cx="22" cy="13.5" rx="3.6" ry="4.8"/><ellipse cx="30" cy="13.5" rx="3.6" ry="4.8"/><ellipse cx="38" cy="20" rx="3.6" ry="4.6"/><path d="M24 22c-6 0-11 5-11 9.5 0 3 2.6 4.5 5.5 4.5 2 0 3.6-.9 5.5-.9s3.5.9 5.5.9c2.9 0 5.5-1.5 5.5-4.5C35 27 30 22 24 22z"/></g>';
@@ -40,6 +44,7 @@ const ICONS = {
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   chev: '<path d="M9 5l7 7-7 7"/>',
   pin: '<path d="M12 21s-6-5.500-6-10a6 6 0 0 1 12 0c0 4.500-6 10-6 10z"/><circle cx="12" cy="11" r="2"/>',
+  map: '<path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15M15 6v15"/>',
   send: '<path d="M4 12l16-8-6 16-3-7z"/>',
   logout: '<path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/>',
   paw: PAW
@@ -140,7 +145,7 @@ document.addEventListener('click', () => langPop.classList.add('hidden'));
 
 /* ---------- layout ---------- */
 function renderChrome() {
-  const items = [['#/', 'home', 'nav_home'], ['#/vets', 'steth', 'nav_vets'], ['#/ai', 'aid', 'nav_ai'], ['#/chats', 'chat', 'nav_chats'], ['#/settings', 'sliders', 'nav_settings']];
+  const items = [['#/', 'home', 'nav_home'], ['#/izdeu', 'paw', 'nav_izdeu'], ['#/map', 'map', 'nav_map'], ['#/vets', 'steth', 'nav_vets'], ['#/ai', 'aid', 'nav_ai'], ['#/chats', 'chat', 'nav_chats'], ['#/settings', 'sliders', 'nav_settings']];
   const cur = location.hash.split('/')[1] || '';
   const key = { about: 'settings', register: 'settings', login: 'settings', chat: 'chats', room: 'chats' }[cur] || cur;
   const active = (h) => ('#/' + key) === h || (h === '#/' && key === '');
@@ -149,6 +154,10 @@ function renderChrome() {
   langBtn.textContent = LANG_SHORT[state.lang];
   document.documentElement.lang = state.lang;
   const box = document.getElementById('userBox');
+  if (state.localAccount && !state.user) {
+    box.innerHTML = `<a class="chip" href="#/login" aria-label="${esc(state.localAccount.name)}"><span aria-hidden="true">${esc(initials(state.localAccount.name))}</span></a>`;
+    return;
+  }
   if (!state.user) { box.innerHTML = `<a class="btn" href="#/login">${t('login_short')}</a>`; return; }
   const name = state.profile?.full_name || state.user.email;
   const av = state.profile?.avatar_url;
@@ -156,18 +165,20 @@ function renderChrome() {
 }
 
 /* ---------- router ---------- */
-const OPEN_PAGES = ['register', 'settings', 'about', 'login'];
+const OPEN_PAGES = ['register', 'settings', 'about', 'login', 'google', 'izdeu', 'map'];
 async function route() {
-  cleanup(); renderChrome(); window.scrollTo(0, 0);
+  cleanup(); cleanPetView?.(); cleanPetView = null; renderChrome(); window.scrollTo(0, 0);
   const [, p1 = '', p2] = (location.hash.slice(1) || '/').split('/');
   if (needsRegistration() && !OPEN_PAGES.includes(p1)) { location.hash = '#/register'; return; }
   $app.innerHTML = `<div class="loader"><span class="spin"></span></div>`;
   try {
     if (p1 === '') pageHome();
-    else if (p1 === 'login') pageLogin();
+    else if (p1 === 'login' || p1 === 'google') pageLogin();
     else if (p1 === 'register') pageRegister();
     else if (p1 === 'settings') pageSettings();
     else if (p1 === 'about') pageAbout();
+    else if (p1 === 'izdeu') cleanPetView = mountPetSearch($app, state.lang, p2 === 'mine', Boolean(state.localAccount));
+    else if (p1 === 'map') cleanPetView = mountCityMap($app, state.lang, p2);
     else if (p1 === 'vets') await pageVets();
     else if (p1 === 'vet' && p2) await pageVet(p2);
     else if (p1 === 'ai') pageAI();
@@ -191,8 +202,8 @@ function pageHome() {
         <h1>${t('home_title')}</h1>
         <p class="lead">${t('home_sub')}</p>
         <div class="row">
-          <a class="btn clay" href="#/ai">${ic('aid', 20)} ${t('nav_ai')}</a>
-          <a class="btn line" href="#/vets">${t('nav_vets')}</a>
+          <a class="btn clay" href="#/izdeu">${ic('paw', 20)} ${t('nav_izdeu')}</a>
+          <a class="btn line" href="#/map">${ic('map', 20)} ${t('nav_map')}</a>
         </div>
       </div>
       <div class="hero-art">${heroArt}</div>
@@ -210,6 +221,13 @@ function pageHome() {
 }
 
 function pageLogin() {
+  if (state.canSignInLocally) {
+    mountJanDosAccount($app, state.lang, state.localAccount, user => {
+      state.localAccount = user;
+      renderChrome();
+    }, state.googleClientId);
+    return;
+  }
   if (state.user) { location.hash = needsRegistration() ? '#/register' : '#/'; return; }
   $app.innerHTML = `
     <div class="card" style="max-width:440px;margin:30px auto;text-align:center">
@@ -220,8 +238,28 @@ function pageLogin() {
         <svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.4 0 20.1 0 24s.9 7.6 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 12-2.1 16-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.4 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>
         ${t('login')}
       </button>
+      <p class="muted" id="google-status" role="status"></p>
     </div>`;
-  document.getElementById('gBtn').onclick = () => sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname } });
+  document.getElementById('gBtn').onclick = async event => {
+    const button = event.currentTarget;
+    const status = document.getElementById('google-status');
+    button.disabled = true;
+    status.textContent = '';
+    try {
+      const health = await fetch(new URL('/auth/v1/health', CONFIG.SUPABASE_URL), {
+        headers: { apikey: CONFIG.SUPABASE_ANON_KEY }, signal: AbortSignal.timeout(5000),
+      });
+      if (!health.ok) throw Error('Auth service unavailable');
+      const { data, error } = await sb.auth.signInWithOAuth({ provider: 'google', options: {
+        redirectTo: location.origin + location.pathname, skipBrowserRedirect: true,
+      } });
+      if (error || !data?.url) throw error || Error('No login URL');
+      location.assign(data.url);
+    } catch {
+      status.textContent = t('google_unavailable');
+      button.disabled = false;
+    }
+  };
 }
 
 /* ----- registration / profile edit ----- */
@@ -782,7 +820,10 @@ sb.auth.onAuthStateChange((_evt, session) => {
   setTimeout(async () => { await loadProfile(); applySavedLang(); route(); }, 0);
 });
 (async () => {
-  const { data } = await sb.auth.getSession();
+  const [{ data }, account] = await Promise.all([sb.auth.getSession(), getJanDosAccount()]);
+  state.canSignInLocally = Boolean(account);
+  state.localAccount = account?.user ?? null;
+  state.googleClientId = account?.googleClientId ?? null;
   state.user = data.session?.user || null;
   await loadProfile(); applySavedLang();
   if (new URLSearchParams(location.search).has('code')) history.replaceState({}, '', location.pathname + location.hash);

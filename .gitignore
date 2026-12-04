@@ -1,0 +1,9 @@
+dist/
+.local/
+.openai/.local/
+.openai/runtime/
+node_modules/
+*.log
+.env
+.env.*
+!.env.example

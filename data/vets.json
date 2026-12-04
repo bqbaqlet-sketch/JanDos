@@ -1,0 +1,26 @@
+[
+  {
+    "id": "aybolit",
+    "name": "Ветеринарная клиника «Айболит»",
+    "lat": 44.825241,
+    "lng": 65.523579,
+    "address": "Кызылорда, ул. Ивана Панфилова, 56",
+    "source": "https://yandex.kz/maps/ru/org/aybolit/200224797678/"
+  },
+  {
+    "id": "katvk",
+    "name": "Ветеринарная клиника «КАТВК»",
+    "lat": 44.839617,
+    "lng": 65.50339,
+    "address": "Кызылорда, ул. Желтоксан, 37",
+    "source": "https://yandex.kz/maps/ru/org/katvk/88914925812/"
+  },
+  {
+    "id": "tasboget-vet",
+    "name": "Ветеринарный пункт Тасбогета",
+    "lat": 44.767859,
+    "lng": 65.565903,
+    "address": "Тасбогет, ул. Казыбая Исмайлова, 37А",
+    "source": "https://yandex.kz/maps/ru/org/veterinariyalyq_punkt/224394091334/"
+  }
+]

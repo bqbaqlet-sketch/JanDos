@@ -5,7 +5,8 @@ export const LOCALES = { kk: 'kk-KZ', ru: 'ru-RU', en: 'en-GB' };
 
 export const I18N = {
   kk: {
-    nav_home: 'Басты бет', nav_vets: 'Ветеринарлар', nav_ai: 'ЖИ көмекші', nav_chats: 'Чаттар', nav_settings: 'Баптаулар',
+    google_unavailable: 'Google арқылы кіру уақытша қолжетімсіз.',
+    nav_home: 'Басты бет', nav_vets: 'Ветеринарлар', nav_ai: 'ЖИ көмекші', nav_chats: 'Чаттар', nav_settings: 'Баптаулар', nav_izdeu: 'Іздеу', nav_map: 'Карта',
     rooms_title: 'Жалпы бөлмелер', personal_chats: 'Жеке хабарламалар',
     room_general: 'Жалпы чат', room_general_d: 'Барлығына арналған еркін әңгіме',
     room_dogs: 'Иттер', room_dogs_d: 'Иттерді күту және емдеу',
@@ -58,7 +59,8 @@ export const I18N = {
     about_p3: 'Телефонға орнату: Android-та Chrome мәзірінен «Қолданбаны орнату», iPhone-да Safari-де «Бөлісу» → «Басты экранға қосу».'
   },
   ru: {
-    nav_home: 'Главная', nav_vets: 'Ветеринары', nav_ai: 'Помощник', nav_chats: 'Чаты', nav_settings: 'Настройки',
+    google_unavailable: 'Вход через Google временно недоступен.',
+    nav_home: 'Главная', nav_vets: 'Ветеринары', nav_ai: 'Помощник', nav_chats: 'Чаты', nav_settings: 'Настройки', nav_izdeu: 'Іздеу', nav_map: 'Карта',
     rooms_title: 'Общие комнаты', personal_chats: 'Личные сообщения',
     room_general: 'Общий чат', room_general_d: 'Свободное общение для всех',
     room_dogs: 'Собаки', room_dogs_d: 'Уход и лечение собак',
@@ -108,7 +110,8 @@ export const I18N = {
     about_p3: 'Установка на телефон: на Android в меню Chrome выберите «Установить приложение», на iPhone в Safari нажмите «Поделиться» → «На экран Домой».'
   },
   en: {
-    nav_home: 'Home', nav_vets: 'Vets', nav_ai: 'AI helper', nav_chats: 'Chats', nav_settings: 'Settings',
+    google_unavailable: 'Google sign-in is temporarily unavailable.',
+    nav_home: 'Home', nav_vets: 'Vets', nav_ai: 'AI helper', nav_chats: 'Chats', nav_settings: 'Settings', nav_izdeu: 'Іздеу', nav_map: 'Map',
     rooms_title: 'Community rooms', personal_chats: 'Direct messages',
     room_general: 'General chat', room_general_d: 'Open conversation for everyone',
     room_dogs: 'Dogs', room_dogs_d: 'Dog care and health',
