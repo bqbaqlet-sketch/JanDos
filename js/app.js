@@ -5,10 +5,17 @@ import { I18N, LANGS, LANG_NAMES, LANG_SHORT, LOCALES } from './i18n.js';
 import { CITIES } from './cities.js';
 import { mountPetSearch, mountCityMap } from './izdeu.js';
 import { getJanDosAccount, mountJanDosAccount } from './jandos-account.js';
+import { loadVetLocations, openDirections } from './pet-data.js';
 
 const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
   auth: { flowType: 'pkce', persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
 });
+
+// GitHub Pages serves only the frontend. Keep sign-in and its session on the hosted app.
+const pagesLogin = location.hostname === 'bqbaqlet-sketch.github.io'
+  ? 'https://jandos-izdeu-kzo.aromaticfern16.chatgpt.site/#/login'
+  : '';
+const loginHref = pagesLogin || '#/login';
 
 /* ---------- storage helpers (try/catch: private mode) ---------- */
 const store = {
@@ -79,8 +86,18 @@ const fmtDate = (d) => new Date(d).toLocaleDateString(LOCALES[state.lang]);
 const phoneDigits = (s) => String(s || '').replace(/\D/g, '');
 const tgUser = (s) => String(s || '').replace(/^@/, '').replace(/^https?:\/\/t\.me\//, '');
 function cleanup() { if (state.channel) { sb.removeChannel(state.channel); state.channel = null; } }
-function requireLogin() { if (!state.user) { location.hash = '#/login'; toast(t('login_needed')); return false; } return true; }
+function requireLegacySession() {
+  if (state.user) return true;
+  if (state.localAccount || state.canSignInLocally || pagesLogin) {
+    toast(t('legacy_unavailable'));
+  } else {
+    location.hash = '#/login';
+    toast(t('login_needed'));
+  }
+  return false;
+}
 const needsRegistration = () => !!state.user && !state.priv?.onboarded;
+const legacyUnavailable = () => !state.user && Boolean(state.localAccount || state.canSignInLocally || pagesLogin);
 
 async function compressImage(file, max = 1280, quality = 0.82) {
   const bmp = await createImageBitmap(file);
@@ -158,7 +175,7 @@ function renderChrome() {
     box.innerHTML = `<a class="chip" href="#/login" aria-label="${esc(state.localAccount.name)}"><span aria-hidden="true">${esc(initials(state.localAccount.name))}</span></a>`;
     return;
   }
-  if (!state.user) { box.innerHTML = `<a class="btn" href="#/login">${t('login_short')}</a>`; return; }
+  if (!state.user) { box.innerHTML = `<a class="btn" href="${loginHref}">${t('login_short')}</a>`; return; }
   const name = state.profile?.full_name || state.user.email;
   const av = state.profile?.avatar_url;
   box.innerHTML = `<a href="#/settings" aria-label="${esc(t('settings_title'))}">${av ? `<img class="avatar" src="${esc(av)}" referrerpolicy="no-referrer" alt="">` : `<span class="avatar">${esc(initials(name))}</span>`}</a>`;
@@ -221,6 +238,10 @@ function pageHome() {
 }
 
 function pageLogin() {
+  if (pagesLogin) {
+    location.replace(pagesLogin);
+    return;
+  }
   if (state.canSignInLocally) {
     mountJanDosAccount($app, state.lang, state.localAccount, user => {
       state.localAccount = user;
@@ -264,7 +285,8 @@ function pageLogin() {
 
 /* ----- registration / profile edit ----- */
 function pageRegister() {
-  if (!requireLogin()) return;
+  if (legacyUnavailable()) { location.hash = '#/login'; return; }
+  if (!requireLegacySession()) return;
   const edit = !!state.priv?.onboarded;
   const p = state.priv || {};
   const lc = LOCALES[state.lang];
@@ -334,10 +356,20 @@ function pageSettings() {
         ${state.priv?.city ? `<div class="muted row" style="gap:5px;margin-top:2px">${ic('pin', 15)} ${esc(cityName(state.priv.city))}</div>` : ''}
         <button class="btn ghost" id="editProfile" style="margin-top:12px;padding:8px 14px">${ic('pencil', 16)} ${t('edit_profile')}</button>
       </div>
+    </div>` : state.localAccount ? `
+    <div class="card profile-card">
+      <div class="avatar-lg" aria-hidden="true">${esc(initials(state.localAccount.name))}</div>
+      <div>
+        <h2 style="margin:0 0 6px">${esc(state.localAccount.name)}</h2>
+        <div class="row">
+          <a class="btn" href="#/login">${t('jandos_profile')}</a>
+          <a class="btn line" href="#/izdeu/mine">${t('my_notices')}</a>
+        </div>
+      </div>
     </div>` : `
     <div class="card" style="text-align:center">
       <p class="muted" style="margin-top:0">${t('login_for_profile')}</p>
-      <a class="btn" href="#/login">${t('login')}</a>
+      <a class="btn" href="${loginHref}">${t('login')}</a>
     </div>`;
 
   $app.innerHTML = `
@@ -399,31 +431,52 @@ function pageAbout() {
 
 /* ----- vets ----- */
 async function loadVets() {
-  const [{ data: vets, error }, { data: rat }] = await Promise.all([
-    sb.from('vets').select('*').eq('is_published', true).order('full_name'),
-    sb.from('vet_ratings').select('*')
-  ]);
-  if (error) throw error;
-  const map = Object.fromEntries((rat || []).map((r) => [r.vet_id, r]));
-  return (vets || []).map((v) => ({ ...v, rating: map[v.id] }));
+  try {
+    const signal = AbortSignal.timeout(2500);
+    const { data: vets, error } = await sb.from('vets').select('*').eq('is_published', true).order('full_name').abortSignal(signal);
+    if (!error && vets?.length) {
+      const { data: ratings } = await sb.from('vet_ratings').select('*').abortSignal(signal);
+      const byId = Object.fromEntries((ratings || []).map(rating => [rating.vet_id, rating]));
+      return vets.map(vet => ({ ...vet, rating: byId[vet.id] }));
+    }
+  } catch { /* The map directory is also available when the old catalog is offline. */ }
+  return loadVetLocations();
 }
 
 async function pageVets() {
-  const vets = await loadVets();
   $app.innerHTML = `
     <h1>${t('vets_title')}</h1>
     <input id="q" type="search" placeholder="${esc(t('search'))}">
-    <div id="vetList" class="cards" style="margin-top:16px"></div>`;
+    <div id="vetList" class="cards" style="margin-top:16px" aria-live="polite"><p class="muted">${t('vets_loading')}</p></div>`;
+  const listElement = document.getElementById('vetList');
+  const search = document.getElementById('q');
+  let vets;
+  try { vets = await loadVets(); }
+  catch {
+    listElement.innerHTML = `<p class="muted">${t('legacy_unavailable')}</p><a href="#/map">${t('nav_map')}</a>`;
+    return;
+  }
+  if (!listElement.isConnected) return;
   const draw = () => {
-    const q = document.getElementById('q').value.toLowerCase().trim();
-    const list = vets.filter((v) => !q || [v.full_name, v.city, v.specialization, v.clinic].join(' ').toLowerCase().includes(q));
-    document.getElementById('vetList').innerHTML = list.length ? list.map(vetCard).join('') :
+    const q = search.value.toLowerCase().trim();
+    const list = vets.filter(vet => [vet.full_name, vet.city, vet.specialization, vet.clinic, vet.name, vet.address].join(' ').toLowerCase().includes(q));
+    listElement.innerHTML = list.length ? list.map(vetCard).join('') :
       `<div class="empty" style="grid-column:1/-1;width:100%"><div class="big">${ic('paw', 40)}</div><p class="muted" style="margin:0">${t('vets_empty')}</p></div>`;
   };
-  document.getElementById('q').oninput = draw; draw();
+  search.oninput = draw;
+  draw();
 }
 
 function vetCard(v) {
+  if (v.address) return `<article class="card vet-card">
+    <div class="row" style="flex-wrap:nowrap"><div class="photo">${ic('steth', 28)}</div>
+      <div><h3 style="margin:0">${esc(v.name)}</h3><div class="muted">${esc(v.address)}</div></div>
+    </div>
+    <div class="row">
+      <a class="btn line" href="${esc(openDirections(v))}" target="_blank" rel="noopener noreferrer">${t('directions')}</a>
+      <a href="#/map">${t('nav_map')}</a>
+    </div>
+  </article>`;
   const r = v.rating;
   return `<a class="card vet-card" href="#/vet/${v.id}">
     <div class="row" style="flex-wrap:nowrap">
@@ -469,7 +522,7 @@ async function pageVet(id) {
       <div class="contact-row">
         ${wa ? `<a class="btn wa" target="_blank" rel="noopener" href="https://wa.me/${wa}">WhatsApp</a>` : ''}
         ${tg ? `<a class="btn tg" target="_blank" rel="noopener" href="https://t.me/${esc(tg)}">Telegram</a>` : ''}
-        ${!isSelf && v.user_id ? `<button class="btn clay" id="msgBtn">${ic('chat', 18)} ${t('write_msg')}</button>` : ''}
+        ${!isSelf && v.user_id && !legacyUnavailable() ? `<button class="btn clay" id="msgBtn">${ic('chat', 18)} ${t('write_msg')}</button>` : ''}
       </div>
     </div>
 
@@ -481,7 +534,7 @@ async function pageVet(id) {
           ${state.user && r.author_id === state.user.id ? `<button class="chip" data-del="${r.id}">${t('delete')}</button>` : ''}</div>
           ${r.comment ? `<p style="margin:6px 0 0">${esc(r.comment)}</p>` : ''}
         </div>`).join('') : `<p class="muted">${t('no_reviews')}</p>`}</div>
-      ${!isSelf && !mine ? `
+      ${!isSelf && !mine && !legacyUnavailable() ? `
       <h3 style="margin-top:18px">${t('leave_review')}</h3>
       <label>${t('your_rating')}</label>
       <div class="star-pick" id="starPick">${[1, 2, 3, 4, 5].map((n) => `<span data-n="${n}">★</span>`).join('')}</div>
@@ -492,7 +545,7 @@ async function pageVet(id) {
 
   const msgBtn = document.getElementById('msgBtn');
   if (msgBtn) msgBtn.onclick = async () => {
-    if (!requireLogin()) return;
+    if (!requireLegacySession()) return;
     let { data: c } = await sb.from('conversations').select('id').eq('vet_id', v.id).eq('owner_id', state.user.id).maybeSingle();
     if (!c) {
       const ins = await sb.from('conversations').insert({ vet_id: v.id, owner_id: state.user.id }).select('id').single();
@@ -509,7 +562,7 @@ async function pageVet(id) {
   });
   const revBtn = document.getElementById('revBtn');
   if (revBtn) revBtn.onclick = async () => {
-    if (!requireLogin()) return;
+    if (!requireLegacySession()) return;
     if (!rating) return toast(t('your_rating'));
     revBtn.disabled = true;
     const { error: e } = await sb.from('reviews').insert({ vet_id: v.id, author_id: state.user.id, rating, comment: document.getElementById('revText').value.trim() || null });
@@ -522,7 +575,16 @@ async function pageVet(id) {
 }
 
 /* ---------- AI helper ---------- */
+function showVetServiceStatus(title) {
+  $app.innerHTML = `<h1>${t(title)}</h1>
+    <div class="card">
+      <p role="status">${t('legacy_unavailable')}</p>
+      <a class="btn" href="#/vets">${t('find_vet')}</a>
+    </div>`;
+}
+
 function pageAI() {
+  if (legacyUnavailable()) { showVetServiceStatus('ai_title'); return; }
   if (state.ai.pet) return renderAIChat();
   const opt = (obj) => Object.entries(obj).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('');
   $app.innerHTML = `
@@ -547,7 +609,7 @@ function pageAI() {
     </form>`;
   document.getElementById('petForm').onsubmit = (e) => {
     e.preventDefault();
-    if (!requireLogin()) return;
+    if (!requireLegacySession()) return;
     const f = new FormData(e.target);
     state.ai.pet = {
       species: I18N.en.species[f.get('species')], breed: f.get('breed') || 'unknown', sex: f.get('sex'), neutered: f.get('neutered') === 'on',
@@ -595,7 +657,8 @@ const ROOMS = ['general', 'dogs', 'cats', 'farm', 'ask_vet'];
 const isAdmin = () => state.profile?.role === 'admin';
 
 async function pageChats() {
-  if (!requireLogin()) return;
+  if (legacyUnavailable()) { showVetServiceStatus('chats_title'); return; }
+  if (!requireLegacySession()) return;
   const { data, error } = await sb.from('conversations')
     .select('id,created_at,vet_id,owner_id,vets(full_name,photo_url,user_id),owner:profiles!conversations_owner_id_fkey(full_name,avatar_url)')
     .order('created_at', { ascending: false });
@@ -615,7 +678,8 @@ async function pageChats() {
 }
 
 async function pageChat(id) {
-  if (!requireLogin()) return;
+  if (legacyUnavailable()) { showVetServiceStatus('chats_title'); return; }
+  if (!requireLegacySession()) return;
   const { data: c, error } = await sb.from('conversations')
     .select('id,vet_id,owner_id,vets(full_name,user_id),owner:profiles!conversations_owner_id_fkey(full_name)').eq('id', id).single();
   if (error || !c) throw error || new Error('Not found');
@@ -684,7 +748,8 @@ async function pageChat(id) {
 
 /* ---------- community rooms ---------- */
 async function pageRoom(id) {
-  if (!requireLogin()) return;
+  if (legacyUnavailable()) { showVetServiceStatus('chats_title'); return; }
+  if (!requireLegacySession()) return;
   if (!ROOMS.includes(id)) { location.hash = '#/chats'; return; }
   const [{ data: blk }, { data: rows, error }] = await Promise.all([
     sb.from('blocked_users').select('user_id').eq('user_id', state.user.id).maybeSingle(),

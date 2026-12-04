@@ -1,7 +1,7 @@
 import {
   CENTER, MODEL, pathUrl, mapPoint, exactText, petCatalog, publishNotice, removeNotice,
   isMyNotice, photoGps, currentPoint, streetAt, compressPhoto, asBase64, photoVector,
-  similarity, distanceKm, openDirections,
+  similarity, distanceKm, openDirections, loadVetLocations,
 } from './pet-data.js';
 
 const tr = language => (ru, kk, en) => ({ ru, kk, en })[language] || ru;
@@ -465,12 +465,9 @@ export function mountCityMap(host, language, selected) {
         showNotice(focus);
       }
     }),
-    fetch(pathUrl('data/vets.json')).then(res => {
-      if (!res.ok) throw Error('Veterinary directory unavailable');
-      return res.json();
-    }).then(data => {
+    loadVetLocations().then(locations => {
       if (!section.isConnected) return;
-      vetPoints = Array.isArray(data) ? data.filter(v => Number.isFinite(v.lat) && Number.isFinite(v.lng)) : [];
+      vetPoints = locations;
       for (const vet of vetPoints) {
         const popup = '<strong>' + esc(vet.name) + '</strong><p>' + esc(vet.address) + '</p><a href="'
           + esc(openDirections(vet)) + '" target="_blank" rel="noopener noreferrer">' + t('Маршрут', 'Бағыт', 'Directions') + '</a>';

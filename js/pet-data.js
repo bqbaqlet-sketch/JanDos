@@ -185,3 +185,10 @@ export function distanceKm(a, b) {
 export function openDirections({ lat, lng }) {
   return 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(lat + ',' + lng);
 }
+
+export async function loadVetLocations() {
+  const response = await fetch(pathUrl('data/vets.json'));
+  if (!response.ok) throw Error('Veterinary directory unavailable');
+  const locations = await response.json();
+  return Array.isArray(locations) ? locations.filter(vet => Number.isFinite(vet.lat) && Number.isFinite(vet.lng)) : [];
+}

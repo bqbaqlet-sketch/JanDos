@@ -5,6 +5,8 @@ export const LOCALES = { kk: 'kk-KZ', ru: 'ru-RU', en: 'en-GB' };
 
 export const I18N = {
   kk: {
+    jandos_profile: 'JanDos профилі', my_notices: 'Хабарландыруларым', vets_loading: 'Ветеринарлар тізімі жүктелуде…',
+    directions: 'Бағыт', legacy_unavailable: 'Бұл қызмет қазір уақытша қолжетімсіз.',
     google_unavailable: 'Google арқылы кіру уақытша қолжетімсіз.',
     nav_home: 'Басты бет', nav_vets: 'Ветеринарлар', nav_ai: 'ЖИ көмекші', nav_chats: 'Чаттар', nav_settings: 'Баптаулар', nav_izdeu: 'Іздеу', nav_map: 'Карта',
     rooms_title: 'Жалпы бөлмелер', personal_chats: 'Жеке хабарламалар',
@@ -59,6 +61,8 @@ export const I18N = {
     about_p3: 'Телефонға орнату: Android-та Chrome мәзірінен «Қолданбаны орнату», iPhone-да Safari-де «Бөлісу» → «Басты экранға қосу».'
   },
   ru: {
+    jandos_profile: 'Профиль JanDos', my_notices: 'Мои объявления', vets_loading: 'Загружаем список ветеринаров…',
+    directions: 'Маршрут', legacy_unavailable: 'Этот сервис временно недоступен.',
     google_unavailable: 'Вход через Google временно недоступен.',
     nav_home: 'Главная', nav_vets: 'Ветеринары', nav_ai: 'Помощник', nav_chats: 'Чаты', nav_settings: 'Настройки', nav_izdeu: 'Іздеу', nav_map: 'Карта',
     rooms_title: 'Общие комнаты', personal_chats: 'Личные сообщения',
@@ -110,6 +114,8 @@ export const I18N = {
     about_p3: 'Установка на телефон: на Android в меню Chrome выберите «Установить приложение», на iPhone в Safari нажмите «Поделиться» → «На экран Домой».'
   },
   en: {
+    jandos_profile: 'JanDos profile', my_notices: 'My notices', vets_loading: 'Loading veterinary services…',
+    directions: 'Directions', legacy_unavailable: 'This service is temporarily unavailable.',
     google_unavailable: 'Google sign-in is temporarily unavailable.',
     nav_home: 'Home', nav_vets: 'Vets', nav_ai: 'AI helper', nav_chats: 'Chats', nav_settings: 'Settings', nav_izdeu: 'Іздеу', nav_map: 'Map',
     rooms_title: 'Community rooms', personal_chats: 'Direct messages',
