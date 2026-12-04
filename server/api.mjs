@@ -58,10 +58,12 @@ function startSession(request, db, user, accessCode) {
 const toBase64Url = bytes => btoa(String.fromCharCode(...new Uint8Array(bytes))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 const fromBase64Url = chunk => Uint8Array.from(atob(chunk.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const oauthSecret = () => toBase64Url(crypto.getRandomValues(new Uint8Array(32)));
-const oauthCookie = request => new URL(request.url).protocol === 'https:' ? '__Host-jandos_google' : 'jandos_google';
+const oauthCookie = (request, nonce) => {
+  const base = new URL(request.url).protocol === 'https:' ? '__Host-jandos_google' : 'jandos_google';
+  return nonce ? base + '_' + nonce : base;
+};
 
-function setOAuthCookie(response, request, value, age) {
-  const name = oauthCookie(request);
+function setOAuthCookie(response, name, value, age) {
   response.headers.append('Set-Cookie', name + '=' + value + '; Max-Age=' + age
     + '; Path=/; HttpOnly; SameSite=Lax' + (name.startsWith('__Host-') ? '; Secure' : ''));
   return response;
@@ -112,15 +114,19 @@ async function googleLogin(request, env, pathname) {
   if (!clientId) return json({ error: 'google_not_configured' }, 503);
   if (pathname === '/api/session/google/challenge') {
     const nonce = oauthSecret();
-    return setOAuthCookie(json({ nonce }), request, nonce, 600);
+    return setOAuthCookie(json({ nonce }), oauthCookie(request, nonce), nonce, 600);
   }
-  const clearNonce = response => setOAuthCookie(response, request, '', 0);
-  const nonce = readCookie(request, oauthCookie(request));
-  if (!oauthValue.test(nonce)) return clearNonce(json({ error: 'google_expired' }, 401));
   let form;
   try { form = await bodyWithinLimit(request, 11000); }
-  catch { return clearNonce(json({ error: 'invalid_body' }, 400)); }
-  if (!form?.credential) return clearNonce(json({ error: 'invalid_body' }, 400));
+  catch { return json({ error: 'invalid_body' }, 400); }
+  if (!form?.credential) return json({ error: 'invalid_body' }, 400);
+  // Old pages may still complete a challenge issued just before deployment.
+  const legacyName = oauthCookie(request);
+  const nonce = form.nonce ?? readCookie(request, legacyName);
+  if (typeof nonce !== 'string' || !oauthValue.test(nonce)) return json({ error: 'google_expired' }, 401);
+  const name = form.nonce === undefined ? legacyName : oauthCookie(request, nonce);
+  if (readCookie(request, name) !== nonce) return json({ error: 'google_expired' }, 401);
+  const clearNonce = response => setOAuthCookie(response, name, '', 0);
   try {
     const subject = await parseGoogleIdentity(form.credential, clientId, nonce);
     const id = crypto.randomUUID();

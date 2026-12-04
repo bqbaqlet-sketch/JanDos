@@ -12,8 +12,9 @@ const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
 });
 
 // GitHub Pages serves only the frontend. Keep sign-in and its session on the hosted app.
+const hostedJanDos = 'https://jandos-izdeu-kzo.aromaticfern16.chatgpt.site';
 const pagesLogin = location.hostname === 'bqbaqlet-sketch.github.io'
-  ? 'https://jandos-izdeu-kzo.aromaticfern16.chatgpt.site/#/login'
+  ? hostedJanDos + '/#/login'
   : '';
 const loginHref = pagesLogin || '#/login';
 
@@ -33,8 +34,9 @@ function detectLang() {
 
 const $app = document.getElementById('app');
 const state = { user: null, profile: null, priv: null, localAccount: null, canSignInLocally: false, googleClientId: null,
-  lang: detectLang(), channel: null, ai: { pet: null, msgs: [] } };
+  sessionUnavailable: false, lang: detectLang(), channel: null, ai: { pet: null, msgs: [] } };
 let cleanPetView;
+let authReady = false;
 
 /* ---------- icons (inline SVG, stroke) ---------- */
 const PAW = '<g fill="currentColor" stroke="none"><ellipse cx="14" cy="20" rx="3.6" ry="4.6"/><ellipse cx="22" cy="13.5" rx="3.6" ry="4.8"/><ellipse cx="30" cy="13.5" rx="3.6" ry="4.8"/><ellipse cx="38" cy="20" rx="3.6" ry="4.6"/><path d="M24 22c-6 0-11 5-11 9.5 0 3 2.6 4.5 5.5 4.5 2 0 3.6-.9 5.5-.9s3.5.9 5.5.9c2.9 0 5.5-1.5 5.5-4.5C35 27 30 22 24 22z"/></g>';
@@ -97,7 +99,7 @@ function requireLegacySession() {
   return false;
 }
 const needsRegistration = () => !!state.user && !state.priv?.onboarded;
-const legacyUnavailable = () => !state.user && Boolean(state.localAccount || state.canSignInLocally || pagesLogin);
+const legacyUnavailable = () => !state.user && Boolean(state.localAccount || state.canSignInLocally || state.sessionUnavailable || pagesLogin);
 
 async function compressImage(file, max = 1280, quality = 0.82) {
   const bmp = await createImageBitmap(file);
@@ -184,6 +186,7 @@ function renderChrome() {
 /* ---------- router ---------- */
 const OPEN_PAGES = ['register', 'settings', 'about', 'login', 'google', 'izdeu', 'map'];
 async function route() {
+  if (!authReady) return;
   cleanup(); cleanPetView?.(); cleanPetView = null; renderChrome(); window.scrollTo(0, 0);
   const [, p1 = '', p2] = (location.hash.slice(1) || '/').split('/');
   if (needsRegistration() && !OPEN_PAGES.includes(p1)) { location.hash = '#/register'; return; }
@@ -244,9 +247,25 @@ function pageLogin() {
   }
   if (state.canSignInLocally) {
     mountJanDosAccount($app, state.lang, state.localAccount, user => {
+      sessionRevision++;
       state.localAccount = user;
+      store.set(SESSION_CHANGE_KEY, crypto.randomUUID());
       renderChrome();
     }, state.googleClientId);
+    return;
+  }
+  if (state.sessionUnavailable && !state.user) {
+    $app.innerHTML = `<div class="card">
+      <h1>${t('login_title')}</h1>
+      <p role="status">${t('session_unavailable')}</p>
+      <button type="button" class="btn" id="jan-retry-session">${t('retry_session')}</button>
+    </div>`;
+    document.getElementById('jan-retry-session').onclick = async (event) => {
+      const button = event.currentTarget;
+      button.disabled = true;
+      await refreshJanDosSession(true);
+      if (button.isConnected) button.disabled = false;
+    };
     return;
   }
   if (state.user) { location.hash = needsRegistration() ? '#/register' : '#/'; return; }
@@ -368,8 +387,8 @@ function pageSettings() {
       </div>
     </div>` : `
     <div class="card" style="text-align:center">
-      <p class="muted" style="margin-top:0">${t('login_for_profile')}</p>
-      <a class="btn" href="${loginHref}">${t('login')}</a>
+      <p class="muted" style="margin-top:0">${t(state.sessionUnavailable ? 'session_unavailable' : 'login_for_profile')}</p>
+      <a class="btn" href="${loginHref}">${t(state.sessionUnavailable ? 'retry_session' : 'login')}</a>
     </div>`;
 
   $app.innerHTML = `
@@ -877,7 +896,49 @@ function applySavedLang() {
   const l = state.priv?.lang;
   if (LANGS.includes(l) && l !== state.lang) { state.lang = l; store.set('lang', l); }
 }
-sb.auth.onAuthStateChange((_evt, session) => {
+const SESSION_CHANGE_KEY = 'jandos-session-changed';
+let sessionRevision = 0;
+let sessionCheck;
+
+function refreshJanDosSession(force = false) {
+  if (pagesLogin) return Promise.resolve();
+  if (sessionCheck && !force) return sessionCheck;
+  const revision = ++sessionRevision;
+  const pending = getJanDosAccount().then(account => {
+    if (revision !== sessionRevision) return;
+    const unavailable = !account && (location.origin === hostedJanDos || state.canSignInLocally);
+    const changed = (!state.canSignInLocally && state.sessionUnavailable !== unavailable) || (account && (
+      !state.canSignInLocally || state.localAccount?.name !== account.user?.name
+      || state.googleClientId !== (account.googleClientId ?? null)
+    ));
+    state.sessionUnavailable = unavailable;
+    if (account) {
+      state.canSignInLocally = true;
+      state.localAccount = account.user;
+      state.googleClientId = account.googleClientId ?? null;
+    }
+    if (changed && authReady) {
+      const page = location.hash.split('/')[1];
+      if (['login', 'google', 'settings', 'register', 'izdeu', 'ai', 'chats', 'chat', 'room', 'vet'].includes(page)) void route();
+      else renderChrome();
+    }
+  }).finally(() => { if (sessionCheck === pending) sessionCheck = null; });
+  sessionCheck = pending;
+  return pending;
+}
+
+window.addEventListener('storage', event => {
+  if (event.key === SESSION_CHANGE_KEY && authReady) void refreshJanDosSession(true);
+});
+window.addEventListener('focus', () => {
+  if (authReady && (state.canSignInLocally || state.sessionUnavailable)) void refreshJanDosSession();
+});
+window.addEventListener('online', () => {
+  if (authReady && (state.canSignInLocally || state.sessionUnavailable)) void refreshJanDosSession(true);
+});
+
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'INITIAL_SESSION') return;
   const prev = state.user?.id;
   state.user = session?.user || null;
   if (prev === state.user?.id) return;
@@ -885,13 +946,11 @@ sb.auth.onAuthStateChange((_evt, session) => {
   setTimeout(async () => { await loadProfile(); applySavedLang(); route(); }, 0);
 });
 (async () => {
-  const [{ data }, account] = await Promise.all([sb.auth.getSession(), getJanDosAccount()]);
-  state.canSignInLocally = Boolean(account);
-  state.localAccount = account?.user ?? null;
-  state.googleClientId = account?.googleClientId ?? null;
+  const [{ data }] = await Promise.all([sb.auth.getSession(), refreshJanDosSession()]);
   state.user = data.session?.user || null;
   await loadProfile(); applySavedLang();
   if (new URLSearchParams(location.search).has('code')) history.replaceState({}, '', location.pathname + location.hash);
+  authReady = true;
   route();
 })();
 

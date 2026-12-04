@@ -5,6 +5,7 @@ export const LOCALES = { kk: 'kk-KZ', ru: 'ru-RU', en: 'en-GB' };
 
 export const I18N = {
   kk: {
+    session_unavailable: 'JanDos кіру күйін тексере алмады. Байланысты тексеріп, қайталап көріңіз.', retry_session: 'Қайталап көру',
     jandos_profile: 'JanDos профилі', my_notices: 'Хабарландыруларым', vets_loading: 'Ветеринарлар тізімі жүктелуде…',
     directions: 'Бағыт', legacy_unavailable: 'Бұл қызмет қазір уақытша қолжетімсіз.',
     google_unavailable: 'Google арқылы кіру уақытша қолжетімсіз.',
@@ -61,6 +62,7 @@ export const I18N = {
     about_p3: 'Телефонға орнату: Android-та Chrome мәзірінен «Қолданбаны орнату», iPhone-да Safari-де «Бөлісу» → «Басты экранға қосу».'
   },
   ru: {
+    session_unavailable: 'JanDos не смог проверить сеанс. Проверьте подключение и повторите попытку.', retry_session: 'Повторить',
     jandos_profile: 'Профиль JanDos', my_notices: 'Мои объявления', vets_loading: 'Загружаем список ветеринаров…',
     directions: 'Маршрут', legacy_unavailable: 'Этот сервис временно недоступен.',
     google_unavailable: 'Вход через Google временно недоступен.',
@@ -114,6 +116,7 @@ export const I18N = {
     about_p3: 'Установка на телефон: на Android в меню Chrome выберите «Установить приложение», на iPhone в Safari нажмите «Поделиться» → «На экран Домой».'
   },
   en: {
+    session_unavailable: 'JanDos could not check your session. Check your connection and try again.', retry_session: 'Try again',
     jandos_profile: 'JanDos profile', my_notices: 'My notices', vets_loading: 'Loading veterinary services…',
     directions: 'Directions', legacy_unavailable: 'This service is temporarily unavailable.',
     google_unavailable: 'Google sign-in is temporarily unavailable.',

@@ -2,7 +2,7 @@ import { pathUrl } from './pet-data.js';
 
 export async function getJanDosAccount() {
   try {
-    const response = await fetch(pathUrl('api/session'), { signal: AbortSignal.timeout(4000) });
+    const response = await fetch(pathUrl('api/session'), { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     const info = response.ok ? await response.json() : null;
     return info && Object.hasOwn(info, 'user') ? info : null;
   } catch { return null; }
@@ -149,7 +149,7 @@ export function mountJanDosAccount(host, language, user, updateUser, googleClien
         callback: async ({ credential }) => {
           if (!button.isConnected || !credential) return;
           try {
-            const result = await submit('google/credential', { credential });
+            const result = await submit('google/credential', { credential, nonce });
             if (!button.isConnected) return;
             updateUser(result.user);
             showProfile(result.user);
