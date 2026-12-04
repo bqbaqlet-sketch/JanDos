@@ -12,7 +12,7 @@ const sb = createClient(CONFIG.SUPABASE_URL, CONFIG.SUPABASE_ANON_KEY, {
 });
 
 // GitHub Pages serves only the frontend. Keep sign-in and its session on the hosted app.
-const hostedJanDos = 'https://jandos-izdeu-kzo.aromaticfern16.chatgpt.site';
+const hostedJanDos = 'https://jandos-kzo-demo.captivatingpecan16.chatgpt.site';
 const pagesLogin = location.hostname === 'bqbaqlet-sketch.github.io'
   ? hostedJanDos + '/#/login'
   : '';

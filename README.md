@@ -1,6 +1,6 @@
 # JanDos — запуск бесплатно / Қосу нұсқаулығы
 
-**[Публичное демо JanDos](https://jandos-izdeu-kzo.aromaticfern16.chatgpt.site/#/izdeu)** — поиск по фото, карта Кызылорды и публикация объявлений. [Войти в JanDos](https://jandos-izdeu-kzo.aromaticfern16.chatgpt.site/#/login) можно через Google или по ключу профиля.
+**[Публичное демо JanDos](https://jandos-kzo-demo.captivatingpecan16.chatgpt.site/#/izdeu)** — поиск по фото, карта Кызылорды и публикация объявлений. [Вход в JanDos](https://jandos-kzo-demo.captivatingpecan16.chatgpt.site/#/login) позволяет войти по ключу профиля или через Google, если он подключён.
 
 ## Hackathon · Іздеу и карта Кызылорды
 
@@ -13,7 +13,7 @@
 
 ### Вход через Google на новой версии JanDos
 
-В Google Cloud выберите OAuth-клиент типа **Web application** и добавьте `https://jandos-izdeu-kzo.aromaticfern16.chatgpt.site` в Authorized JavaScript origins. Для другого хоста укажите его origin.
+В Google Cloud выберите OAuth-клиент типа **Web application** и добавьте `https://jandos-kzo-demo.captivatingpecan16.chatgpt.site` в Authorized JavaScript origins. Для другого хоста укажите его origin.
 
 Установите `GOOGLE_CLIENT_ID` через настройки окружения Sites или локального сервера и разверните обновление. JanDos показывает официальную кнопку Google, проверяет подпись удостоверения на сервере и сохраняет псевдоним и хеш идентификатора Google. Старые чаты используют Supabase из исходной конфигурации.
 
